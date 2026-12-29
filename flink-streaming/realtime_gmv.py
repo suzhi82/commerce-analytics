@@ -40,6 +40,8 @@ def parse_event(line: str):
     """
     try:
         e = json.loads(line)
+        if e.get("event_type") != "order_created":
+            return None  # product views feed conversion, not GMV
         if not e.get("category") or not e.get("user_id"):
             return None
         if not isinstance(e.get("amount"), (int, float)) or e["amount"] <= 0:

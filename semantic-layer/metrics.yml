@@ -1,0 +1,51 @@
+# Curated semantic layer: business metrics, defined once.
+#
+# Every report, dashboard and ad-hoc query reads metric definitions from
+# this file instead of re-deriving them in SQL. That is the whole point:
+# when Finance and Marketing both say "GMV", they get the same number,
+# because there is exactly one definition to change and one place to
+# review it. Definitions are code -- versioned, reviewed, owned.
+#
+# Fields:
+#   description  what the metric means, in business language
+#   expression   SQL aggregate over an aggregated-layer table
+#   dimensions   breakdowns this metric supports (category / channel)
+#   format       how to display it (currency_usd / count / percent)
+#   owner        team accountable for the definition
+
+metrics:
+  gmv:
+    description: >-
+      Gross merchandise value: sum of order amounts for valid
+      order_created events in the cleansed layer. Quarantined and
+      duplicate events never contribute.
+    expression: "ROUND(SUM(revenue_usd), 2)"
+    dimensions: [category, channel]
+    format: currency_usd
+    owner: data-platform
+
+  orders:
+    description: Count of valid order_created events.
+    expression: "SUM(orders)"
+    dimensions: [category, channel]
+    format: count
+    owner: data-platform
+
+  aov:
+    description: >-
+      Average order value: GMV divided by order count. Defined as a
+      ratio of sums, never as an average of daily averages.
+    expression: "ROUND(SUM(revenue_usd) / NULLIF(SUM(orders), 0), 2)"
+    dimensions: [category, channel]
+    format: currency_usd
+    owner: data-platform
+
+  conversion_rate:
+    description: >-
+      Orders divided by product views in the same period. Views are the
+      funnel denominator; both sides come from the cleansed layer so
+      dirty records cannot inflate either side.
+    expression: "ROUND(SUM(orders) / NULLIF(SUM(product_views), 0), 4)"
+    dimensions: [category, channel]
+    format: percent
+    owner: growth-analytics

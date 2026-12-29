@@ -1,21 +1,25 @@
-"""Data quality rules for order events.
+"""Data quality rules for commerce events (orders and product views).
 
 The rules live here as plain Python functions first, so they can be unit
 tested without Spark and reused by any engine. The Spark job applies the
-same rules at scale and writes a small quality report.
+same rules at scale: records that break them go to the quarantine table
+with their issue codes, counted in the quality report -- never silently
+dropped.
 
-A record is rejected (kept out of the marts, counted in the report) when:
-  - event_id, user_id or category is missing
-  - quantity is not a positive integer
-  - amount is missing or not positive
+A record is quarantined when:
+  - event_id, user_id, category or channel is missing
+  - event_type is not one we know (order_created / product_view)
+  - an order has non-positive quantity or amount
   - event_time cannot be parsed
-Duplicates are not "invalid" -- they are deduplicated by event_id in the
-ETL and counted separately in the report.
+Product views legitimately have no amount, so amount/quantity rules only
+apply to orders. Duplicates are not "invalid" -- they are deduplicated by
+event_id in the cleansed layer and counted separately.
 """
 
 from datetime import datetime
 
-REQUIRED_FIELDS = ("event_id", "user_id", "category")
+REQUIRED_FIELDS = ("event_id", "user_id", "category", "channel")
+KNOWN_EVENT_TYPES = ("order_created", "product_view")
 
 
 def validate_event(event: dict) -> list:
@@ -25,13 +29,16 @@ def validate_event(event: dict) -> list:
         if not event.get(field):
             issues.append(f"missing_{field}")
 
-    quantity = event.get("quantity")
-    if not isinstance(quantity, int) or quantity <= 0:
-        issues.append("invalid_quantity")
-
-    amount = event.get("amount")
-    if not isinstance(amount, (int, float)) or amount <= 0:
-        issues.append("invalid_amount")
+    event_type = event.get("event_type")
+    if event_type not in KNOWN_EVENT_TYPES:
+        issues.append("unknown_event_type")
+    elif event_type == "order_created":
+        quantity = event.get("quantity")
+        if not isinstance(quantity, int) or quantity <= 0:
+            issues.append("invalid_quantity")
+        amount = event.get("amount")
+        if not isinstance(amount, (int, float)) or amount <= 0:
+            issues.append("invalid_amount")
 
     try:
         datetime.strptime(event.get("event_time", ""), "%Y-%m-%dT%H:%M:%SZ")

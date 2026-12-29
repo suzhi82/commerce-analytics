@@ -2,5 +2,8 @@
 pyspark==3.5.3
 apache-flink==1.19.1
 
+# Semantic layer metric definitions
+PyYAML>=6
+
 # Tests
 pytest>=8

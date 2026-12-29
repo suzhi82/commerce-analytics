@@ -18,6 +18,9 @@ import random
 import uuid
 from datetime import datetime, timedelta, timezone
 
+CHANNELS = ["web", "ios", "android", "mini_program"]
+CHANNEL_WEIGHTS = [0.35, 0.25, 0.25, 0.15]
+
 CATEGORIES = {
     "electronics": (50, 1200),
     "apparel": (15, 250),
@@ -39,6 +42,7 @@ def make_event(rng: random.Random, start: datetime, span_seconds: int) -> dict:
         "user_id": f"user_{rng.randint(1, 5000):05d}",
         "product_id": f"prod_{rng.randint(1, 800):04d}",
         "category": category,
+        "channel": rng.choices(CHANNELS, weights=CHANNEL_WEIGHTS)[0],
         "quantity": quantity,
         "unit_price": unit_price,
         "amount": round(quantity * unit_price, 2),
@@ -47,10 +51,24 @@ def make_event(rng: random.Random, start: datetime, span_seconds: int) -> dict:
     }
 
 
+def make_view(rng: random.Random, start: datetime, span_seconds: int) -> dict:
+    """A product_view event: the denominator of conversion rate.
+
+    Views carry no amount. A conversion metric defined only on orders
+    would be meaningless, so the funnel starts here.
+    """
+    event = make_event(rng, start, span_seconds)
+    event.update(event_type="product_view", quantity=0,
+                 unit_price=None, amount=None)
+    return event
+
+
 def generate(count: int, start: datetime, span_hours: float, seed: int) -> list:
     rng = random.Random(seed)
     span_seconds = int(span_hours * 3600)
     events = [make_event(rng, start, span_seconds) for _ in range(count)]
+    # Roughly three product views per order: a plausible funnel shape.
+    events += [make_view(rng, start, span_seconds) for _ in range(count * 3)]
     events.sort(key=lambda e: e["event_time"])
 
     dirty = []
@@ -60,8 +78,10 @@ def generate(count: int, start: datetime, span_hours: float, seed: int) -> list:
             event = dict(event, user_id=None)          # null key field
         elif roll < 0.015:
             event = dict(event, category=None)         # null dimension
-        elif roll < 0.02:
+        elif roll < 0.02 and event["amount"] is not None:
             event = dict(event, amount=-abs(event["amount"]))  # invalid amount
+        elif roll < 0.025:
+            event = dict(event, channel=None)          # null channel
         dirty.append(event)
         if rng.random() < 0.02:
             dirty.append(dict(event))                  # exact duplicate
