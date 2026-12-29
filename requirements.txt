@@ -1,0 +1,6 @@
+# Batch + streaming engines (require JDK 17)
+pyspark==3.5.3
+apache-flink==1.19.1
+
+# Tests
+pytest>=8
